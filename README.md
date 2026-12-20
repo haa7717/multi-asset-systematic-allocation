@@ -1,5 +1,8 @@
 # Multi-Asset Systematic Allocation
 
+> **Latest report (Dec 2026):** [PDF, Korean](reports/Multi_Asset_Trend_Report_KR_202612.pdf)  
+> The code and results below are unchanged. The report adds further analysis of the same results.
+
 A cost-aware systematic research project testing whether a simple medium-term trend filter improves the risk profile of a diversified multi-asset ETF portfolio, and whether inverse-volatility sizing provides additional value.
 
 The project emphasizes research methodology rather than model complexity: real market data, pre-specified signals, portfolio construction, look-ahead control, drift-aware turnover, transaction costs, out-of-sample evaluation, and robustness testing.
