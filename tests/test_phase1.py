@@ -105,6 +105,10 @@ def test_erc_equalizes_risk_but_inverse_vol_does_not():
     assert np.ptp(sg.risk_contribution(iv, c)) > .05
     eq = np.where(np.eye(3) == 1, 1, .4) * np.outer(s, s)
     np.testing.assert_allclose(sg.equal_risk_contribution(eq), iv, atol=1e-8)
+    # 상관계수가 모두 같지 않아도 자산별 평균 상관계수가 같으면 일치한다
+    v = np.array([.05, .15, .2, .1])
+    r = np.array([[1, .6, .1, .2], [.6, 1, .2, .1], [.1, .2, 1, .6], [.2, .1, .6, 1]])
+    np.testing.assert_allclose(sg.equal_risk_contribution(r * np.outer(v, v)), 1 / v / (1 / v).sum(), atol=1e-8)
 
 
 def test_excess_return_signal_uses_cash_over_same_window(cfg, setup):
@@ -125,6 +129,31 @@ def test_bill_return_units_and_calendar_days():
     assert r.iloc[1] == pytest.approx(g ** (1 / 91) - 1)
     assert r.iloc[2] == pytest.approx(g ** (3 / 91) - 1)  # 주말 3일, 당일 금리 9%는 미사용
     assert (1 + r.iloc[1]) ** 365 - 1 == pytest.approx(.0523, abs=2e-4)
+
+
+def test_extra_lag_uses_earlier_quote():
+    d = pd.bdate_range("2024-01-02", periods=6)
+    q = pd.Series([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], d)
+    base, lag = da.bill_returns(q, d), da.bill_returns(q, d, extra_lag=1)
+    f = lambda x, n: (1 / (1 - x / 100 * 91 / 360)) ** (n / 91) - 1
+    n = (d[4] - d[3]).days
+    assert base.iloc[4] == pytest.approx(f(4.0, n)) and lag.iloc[4] == pytest.approx(f(3.0, n))
+
+
+def test_rate_source_and_hash_are_recorded(tmp_path):
+    import hashlib
+    import zipfile
+    z = tmp_path / "raw.zip"
+    csv = "observation_date,DTB3\n2024-01-02,5.0\n"
+    with zipfile.ZipFile(z, "w") as f:
+        f.writestr("manifest.json", "{}")
+    (tmp_path / "DTB3.csv").write_text(csv)
+    used = da.load_raw(z, tmp_path)[2]["rate_used"]["DTB3"]
+    assert used["source"].startswith("csv:") and used["sha256"] == hashlib.sha256(csv.encode()).hexdigest()
+    with zipfile.ZipFile(z, "a") as f:
+        f.writestr("rates/DTB3.csv", csv.replace("5.0", "4.0"))
+    used = da.load_raw(z, tmp_path)[2]["rate_used"]["DTB3"]
+    assert used["source"].startswith("zip:") and used["sha256"] == hashlib.sha256(csv.replace("5.0", "4.0").encode()).hexdigest()
 
 
 def test_cash_portfolio_earns_bill_and_has_zero_excess(setup):

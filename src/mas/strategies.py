@@ -36,7 +36,7 @@ def risk_contribution(w, cov):
 
 
 def equal_risk_contribution(cov, tol=1e-12, max_iter=5000):
-    """공분산을 쓰는 위험 균등배분. 역변동성은 자산 간 상관이 모두 같을 때만 이와 일치한다."""
+    """공분산을 쓰는 위험 균등배분. 자산마다 다른 자산과의 평균 상관계수가 같으면 역변동성과 일치한다."""
     n = len(cov)
     x = 1.0 / np.sqrt(np.diag(cov))
     for _ in range(max_iter):

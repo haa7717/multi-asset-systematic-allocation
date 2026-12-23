@@ -91,9 +91,10 @@ head(A, 4, ["항목", "값", "설명과 근거"])
 asm = [("분석 시작 기준일", "2008-01-31", "첫 신호일. Phase 0와 같음. NAV 1에서 시작하고 첫 체결까지 현금 보유"), ("기본 분석 종료일", "2026-06-30", "Phase 0와 같은 종료일"), ("최신 확장 종료일", S["last_complete_month"], "마지막으로 끝난 달. 2026년 12월은 미완료로 월별 성과에서 제외"),
        ("마지막 가격일", S["last_price"], "2026-12-22 행은 수집 당시 종가가 비어 있어 제외"), ("추세 기간, 개월", CFG["trend_months"], "월말 조정 종가의 12개월 총수익률이 0보다 크면 보유"), ("변동성, 공분산 기간, 거래일", CFG["cov_days"], "표본공분산에 252를 곱해 연환산. 의사결정일까지의 자료만 사용"),
        ("목표 변동성", CFG["target_vol"], "결과를 계산하기 전에 정함. 추정값이므로 실현 변동성과 다름"), ("위험자산 비중 상한", CFG["max_exposure"], "레버리지 미사용"), ("편도 거래비용", CFG["cost_rate"], "위험자산 매수와 매도 금액에 각각 부과. 현금에는 부과하지 않음"), ("체결", "다음 거래일 종가", "월말 종가로 신호 계산. Phase 0는 같은 월말 종가 체결 가정"),
-       ("연환산, 월", 12, "변동성은 월수익률 표준편차 x 12의 제곱근, CAGR은 12/개월수 제곱"), ("현금수익률", "FRED DTB3", "가격 = 1 - 할인율 x 91/360, 기간수익률 = (1/가격)^(달력일수/91) - 1. 직전 거래일까지 고시된 금리 사용"), ("무위험수익률", "현금수익률과 같음", "Sharpe = 월 초과수익률 평균 / 표준편차 x 12의 제곱근"),
+       ("연환산, 월", 12, "변동성은 월수익률 표준편차 x 12의 제곱근, CAGR은 12/개월수 제곱"), ("현금수익률", "FRED DTB3", "가격 = 1 - 할인율 x 91/360, 기간수익률 = (1/가격)^(달력일수/91) - 1. 직전 거래일까지 관측된 금리 사용. H.15는 관측 다음 영업일에 공개되므로 1, 2거래일 추가 지연을 Sensitivity에서 확인"), ("무위험수익률", "현금수익률과 같음", "Sharpe = 월 초과수익률 평균 / 표준편차 x 12의 제곱근"),
        ("최대낙폭", "일별 NAV", "최초 투자금(시작 기준일 NAV)을 고점에 포함"), ("가격", "Yahoo Finance", f"조정 종가, 수집 {S['manifest']['downloaded_at_utc']}. 원자료는 이용약관에 따라 포함하지 않음"), ("고정비중 동일가중", S["avg_exposure_TEW"], "추세 전략의 전체 표본 평균 위험자산 비중을 쓴 사후 진단. 당시에는 실행할 수 없음"),
-       ("역변동성과 위험 균등배분", "정의가 다름", "역변동성은 상관관계를 쓰지 않음. 위험 균등배분은 공분산으로 자산별 위험 기여도를 같게 맞춤"), ("회전율", "매수 + 매도", "체결 직전 NAV 대비 매매금액 합계의 연평균. 최초 매수 제외")]
+       ("투자비중 일치 동일가중", "목표비중 기준", f"리밸런싱 시점의 위험자산 목표 합계를 추세 전략과 맞춤. 이후 가격 변동으로 생기는 일별 비중 차이는 평균 {S['matching']['mean_daily_exposure_gap_EMEW']:.2%}p, 최대 {S['matching']['max_daily_exposure_gap_EMEW']:.1%}p"), ("위험 일치 동일가중", "상한 100%", f"사전 추정 변동성을 추세 전략과 맞추되 레버리지를 쓰지 않음. {S['matching']['decisions']}개월 중 {S['matching']['RMEW_capped']}개월은 상한 때문에 사전 위험이 추세 전략보다 낮음"),
+       ("역변동성과 위험 균등배분", "정의가 다름", "역변동성은 상관관계를 쓰지 않음. 위험 균등배분은 공분산으로 자산별 위험 기여도를 같게 맞춤. 자산별 평균 상관계수가 같으면 두 방식의 비중이 일치함"), ("회전율", "매수 + 매도", "체결 직전 NAV 대비 매매금액 합계의 연평균. 최초 매수 제외")]
 for i, (a, b, c) in enumerate(asm, 5):
     cell(A, i, 1, a, bold=True)
     cell(A, i, 2, b, PCT2 if isinstance(b, float) and b < 1 else None, inp=not isinstance(b, str), left=True)
@@ -168,9 +169,9 @@ for q in range(4):
 
 # 6. Weights
 W, X = rd("target_weights_TEW", parse_dates=["decision"]), rd("actual_weights_TEW", parse_dates=["month_end"])
-ws = sheet("Weights", "추세+동일가중의 목표비중과 실제 보유비중", "왼쪽은 월말 신호로 정한 목표비중(다음 거래일 체결), 오른쪽은 같은 월말 종가의 리밸런싱 전 실제 비중", [12] + [9] * 10 + [3] + [9] * 10, "B6")
+ws = sheet("Weights", "추세+동일가중의 목표비중과 모델 보유비중", "왼쪽은 월말 신호로 정한 목표비중(다음 거래일 체결), 오른쪽은 같은 월말 종가의 리밸런싱 전 모델 보유비중. 실제 투자 내역이 아님", [12] + [9] * 10 + [3] + [9] * 10, "B6")
 co = UNI + ["현금"]
-head(ws, 5, ["신호일"] + co + ["합계"]); head(ws, 5, ["실제 " + c for c in co] + ["합계"], 13)
+head(ws, 5, ["신호일"] + co + ["합계"]); head(ws, 5, ["모델 " + c for c in co] + ["합계"], 13)
 for i in range(len(W)):
     r = 6 + i
     cell(ws, r, 1, W.decision[i].to_pydatetime(), DATE)
@@ -181,7 +182,7 @@ wz = 5 + len(W)
 
 # 7. Trades
 T = rd("trade_ledger_TEW", parse_dates=["decision", "execution"])
-tr = sheet("Trades", "추세+동일가중의 체결과 비용 대사", "시작 NAV 1 기준. 비용, 체결 후 현금과 NAV를 수식으로 다시 계산해 Python NAV와 대조", [12, 12, 12, 11, 11, 11, 12, 11, 11, 12, 11, 11], "C5")
+tr = sheet("Trades", "추세+동일가중의 모의 체결과 비용 대사", "시작 NAV 1 기준. 비용, 체결 후 현금과 NAV를 수식으로 다시 계산해 Python NAV와 대조", [12, 12, 12, 11, 11, 11, 12, 11, 11, 12, 11, 11], "C5")
 head(tr, 4, ["신호일", "체결일", "체결 전 NAV", "체결 전 현금", "매수", "매도", "비용, Python", "비용, 수식", "체결 후 현금, 수식", "체결 후 NAV, 수식", "NAV 차이", "회전율"])
 for i, x in enumerate(T.itertuples(index=False), 5):
     cell(tr, i, 1, x.decision.to_pydatetime(), DATE); cell(tr, i, 2, x.execution.to_pydatetime(), DATE)
@@ -303,17 +304,20 @@ r = grid(sx, 4, g, [None] * 4 + ["0"] + [NUM3] * 7, ["기간", "포트폴리오 
 sub(sx, r, "블록 길이별 Sharpe 차이, 전체 기간"); g = rd("bootstrap_block"); g["a"], g["b"] = g.a.map(NAMES), g.b.map(NAMES)
 r = grid(sx, r + 1, g, ["0", None, None] + [NUM3] * 6, ["블록, 개월", "포트폴리오 A", "포트폴리오 B", "A - B", "95% 하단", "95% 상단", "표준오차", "p값", "양수 비율"])
 sub(sx, r, "추가 확인: 12개월 현금 초과수익 신호의 Sharpe 차이")
-g = pd.DataFrame([{"p": p, "b": NAMES[b], **v} for p, d in S["excess_signal"]["bootstrap"].items() for b, v in d.items()])
+g = pd.DataFrame([{"period": p, "b": NAMES[b], **v} for p, d in S["excess_signal"]["bootstrap"].items() for b, v in d.items()])
 r = grid(sx, r + 1, g, [None, None] + [NUM3] * 4, ["기간", "비교 대상", "차이", "95% 하단", "95% 상단", "p값"])
+sub(sx, r, "추가 확인: 금리를 더 늦춰 적용할 때 투자비중 일치 대비 Sharpe 차이")
+g = pd.DataFrame([{"q": f"{q}거래일 추가 지연", "p": p, **v} for q, d in S["rate_lag"].items() for p, v in d["bootstrap"].items()])
+r = grid(sx, r + 1, g, [None, None] + [NUM4] * 3, ["금리 적용", "기간", "차이", "95% 하단", "95% 상단"])
 
 # 16. Rebalance
-rb = sheet("Rebalance_Report", "리밸런싱 보고서, 추세+동일가중", "모델 계산이며 실제 주문이나 거래가 아님. 운용 규모(파란 칸)를 바꾸면 매매금액과 비용이 다시 계산됨", [22] + [14] * 10)
+rb = sheet("Rebalance_Report", "리밸런싱 보고서, 추세+동일가중", "체결일 종가를 반영한 모의 체결금액이며 실제 주문이나 거래가 아님. 운용 규모(노란 칸)를 바꾸면 금액과 비용이 다시 계산됨", [22] + [14] * 10)
 cell(rb, 3, 1, "가정 운용 규모, 달러", bold=True); cell(rb, 3, 2, 10_000_000, USD, inp=True, fill="FFFF00")
 r, reb = 5, {}
 for d in ("2026-11-30", "2026-06-30"):
     q, inf = rd(f"rebalance_{d}"), S[f"rebalance_{d}"]
     sub(rb, r, f"신호일 {d}, 모델상 체결일 {inf['execution']}"); r += 1
-    head(rb, r, ["자산", "12개월 수익률", "63일 변동성", "신호일 보유비중", "체결 전 보유비중", "목표비중", "비중 차이", "예상 매매금액, 달러", "거래비용, 달러", "사전 위험 기여", "Python 매매금액 차이"]); r += 1
+    head(rb, r, ["자산", "12개월 수익률", "63일 변동성", "신호일 모델 보유비중", "체결 전 모델 보유비중", "목표비중", "비중 차이", "모의 체결금액, 달러", "거래비용, 달러", "사전 위험 기여", "Python 금액 차이"]); r += 1
     a = r; post = f"$B$3*(1-{inf['turnover']!r}*Assumptions!$B${arow['편도 거래비용']})"
     for x in q.itertuples(index=False):
         c_ = x.asset == "현금"
@@ -337,8 +341,8 @@ for d in ("2026-11-30", "2026-06-30"):
 # 17. Data
 dt = sheet("Data_Quality", "자료 출처와 품질", "가격 원자료는 재배포하지 않으며 SHA-256으로 같은 파일인지 확인할 수 있음. 결측 1건은 모두 2026-12-22 행", [12, 12, 12, 10, 10, 10, 10, 10, 14, 70])
 r = grid(dt, 4, rd("data_quality"), [None, None, None, "0", "0", "0", "0", "0", PCT, None], ["종목", "시작", "마지막", "행", "유효 가격", "결측", "분할", "배당", "일간 최대 변동", "SHA-256"])
-for a, b in [("DTB3", S["rate_sha256"]["DTB3"]), ("TB3MS", S["rate_sha256"]["TB3MS"]), ("가격 zip", S["raw_zip_sha256"])]:
-    cell(dt, r, 1, a); cell(dt, r, 2, "FRED" if a != "가격 zip" else "Yahoo Finance"); cell(dt, r, 10, b); r += 1
+for a, b in [("DTB3", S["rate_used"]["DTB3"]["sha256"]), ("TB3MS", S["rate_used"]["TB3MS"]["sha256"]), ("가격 zip", S["raw_zip_sha256"])]:
+    cell(dt, r, 1, a); cell(dt, r, 2, "FRED, 별도 CSV(가격 zip에는 금리 없음)" if a != "가격 zip" else "Yahoo Finance"); cell(dt, r, 10, b); r += 1
 r += 1; sub(dt, r, "현금수익률 교차 확인, 2008-01-31~2026-06-30"); cc = S["cash_check"]
 grid(dt, r + 1, pd.DataFrame([["DTB3 환산", cc["DTB3_total"], cc["DTB3_cagr"]], ["BIL 조정가격", cc["BIL_total"], cc["BIL_cagr"]]]), [None, PCT2, PCT2], ["자료", "누적", "연"])
 
@@ -348,11 +352,11 @@ head(ck, 4, ["엑셀 수식 대조", "최대 차이", "허용치", "결과", "�
 absmax = lambda q: f"=MAX(MAX({q}),-MIN({q}))"
 chk = [("연 수익률: 월수익률 수식과 Python", absmax(f"Performance!Q5:Q{pend}"), 1e-9, "48개 조합"), ("변동성: 월수익률 수식과 Python", absmax(f"Performance!R5:R{pend}"), 1e-9, ""), ("Sharpe: 초과수익 수식과 Python", absmax(f"Performance!S5:S{pend}"), 1e-9, "현금 제외"),
        *[(f"일별 최대낙폭: {NAMES[s]}", f"=NAV_Daily!{L(16 + 2 * q)}4-Performance!H{prow[('전체', s)]}", 1e-9, "NAV_Daily 수식") for q, s in enumerate(ks)],
-       ("목표비중 합계 100%", f"=MAX(MAX(Weights!K6:K{wz})-1,1-MIN(Weights!K6:K{wz}))", 1e-9, ""), ("실제 비중 합계 100%", f"=MAX(MAX(Weights!V6:V{wz})-1,1-MIN(Weights!V6:V{wz}))", 1e-9, ""),
+       ("목표비중 합계 100%", f"=MAX(MAX(Weights!K6:K{wz})-1,1-MIN(Weights!K6:K{wz}))", 1e-9, ""), ("모델 보유비중 합계 100%", f"=MAX(MAX(Weights!V6:V{wz})-1,1-MIN(Weights!V6:V{wz}))", 1e-9, ""),
        ("거래비용 = 매매금액 x 10bp", f"=SUMPRODUCT(ABS(Trades!G5:G{tz}-Trades!H5:H{tz}))", 1e-9, "차이의 합계"), ("체결 후 NAV", absmax(f"Trades!K5:K{tz}"), 1e-9, ""),
        *[(f"성과 기여도 합계 = 누적수익률, {p}", absmax(f"Contribution!B{crow[p]}:G{crow[p]}"), 1e-9, "") for p in crow], ("월별 기여도 합계 = 월수익률", absmax(f"Monthly_Contribution!O5:O{mz}"), 1e-9, ""),
        ("사전 위험 기여도 합계 100%", f"=MAX(MAX(Risk!B{risk_sum}:E{risk_sum})-1,1-MIN(Risk!B{risk_sum}:E{risk_sum}))", 1e-9, ""),
-       *[(f"리밸런싱 매매금액, {d}", absmax(f"Rebalance_Report!K{a}:K{z - 1}"), 1e-9, "운용 규모 대비") for d, (a, z) in reb.items()]]
+       *[(f"리밸런싱 모의 체결금액, {d}", absmax(f"Rebalance_Report!K{a}:K{z - 1}"), 1e-9, "운용 규모 대비") for d, (a, z) in reb.items()]]
 for i, (a, b, c, d) in enumerate(chk, 5):
     cell(ck, i, 1, a); cell(ck, i, 2, b, SCI); cell(ck, i, 3, c, SCI, inp=True); cell(ck, i, 4, f'=IF(ABS(B{i})<=C{i},"통과","실패")'); cell(ck, i, 5, d)
 ce = 4 + len(chk)
@@ -384,7 +388,7 @@ for k, (n, vals, ok, f) in enumerate([("투자비중 일치 대비 Sharpe 차이
         cell(sm, k, j, x, f, inp=True)
     cell(sm, k, 5, "예" if ok else "아니오").alignment = Alignment(horizontal="center", vertical="center")
 i = 29; sub(sm, i, "시트 안내")
-guide = [("Assumptions", "가정, 지표 정의, 출처"), ("Performance", "기간별 성과와 수식 대조"), ("Monthly_Returns, NAV_Daily", "월수익률, 일별 NAV와 낙폭"), ("Weights, Exposure, Trades", "목표비중과 실제 비중, 신호, 체결과 비용 대사"), ("Contribution, Monthly_Contribution", "누적과 월별 성과 기여도"), ("Risk", "위험 기여도, 상관관계, 변동성 추정"), ("Stress_Regime", "위기 구간, 시장 국면, 연도별"), ("Effects", "효과 분해, Phase 0과의 차이"), ("Sensitivity, Statistics", "민감도와 부트스트랩"), ("Rebalance_Report", "최근 리밸런싱, 운용 규모 입력 가능"), ("Data_Quality, Checks", "자료 품질과 검증 결과")]
+guide = [("Assumptions", "가정, 지표 정의, 출처"), ("Performance", "기간별 성과와 수식 대조"), ("Monthly_Returns, NAV_Daily", "월수익률, 일별 NAV와 낙폭"), ("Weights, Exposure, Trades", "목표비중과 모델 보유비중, 신호, 모의 체결과 비용 대사"), ("Contribution, Monthly_Contribution", "누적과 월별 성과 기여도"), ("Risk", "위험 기여도, 상관관계, 변동성 추정"), ("Stress_Regime", "위기 구간, 시장 국면, 연도별"), ("Effects", "효과 분해, Phase 0과의 차이"), ("Sensitivity, Statistics", "민감도와 부트스트랩"), ("Rebalance_Report", "최근 리밸런싱, 운용 규모 입력 가능"), ("Data_Quality, Checks", "자료 품질과 검증 결과")]
 for k, (a, b) in enumerate(guide, i + 1):
     cell(sm, k, 1, a, bold=True); cell(sm, k, 2, b)
 out = ROOT / "reports/Multi_Asset_Performance_Workbook.xlsx"

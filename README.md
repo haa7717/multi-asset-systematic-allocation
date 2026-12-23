@@ -2,7 +2,7 @@
 
 미국 상장 ETF 8종에 12개월 추세 신호를 적용한 자산배분 전략이 단순한 위험 축소를 넘는 효과를 내는지 검증한 개인 연구다. 실제 운용 실적이나 투자 권유가 아니다.
 
-**판단: 미채택.** 매월 위험자산 비중을 똑같이 맞춘 동일가중과 비교하면 Sharpe 차이는 +0.05(95% 구간 -0.11 ~ +0.22)다. 낙폭 축소는 대부분 투자비중에서 나왔다.
+**판단: 미채택.** 리밸런싱 때마다 위험자산 목표비중을 똑같이 맞춘 동일가중과 비교하면 Sharpe 차이는 +0.05(95% 구간 -0.11 ~ +0.22)다. 낙폭 축소는 대부분 투자비중에서 나왔다.
 
 [Research Note](reports/Multi_Asset_Research_Note.pdf) | [Factsheet](reports/Multi_Asset_Factsheet.pdf) | [Performance Workbook](reports/Multi_Asset_Performance_Workbook.xlsx) | [계산 방법](docs/METHODOLOGY.md) | [검증 기록](docs/TEST_RECORD.md) | [변경 이력](CHANGELOG.md)
 

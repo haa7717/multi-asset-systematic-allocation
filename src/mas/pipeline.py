@@ -190,12 +190,12 @@ def main(root, raw_zip):
     # 민감도
     rows = []
 
-    def sens(kind, value, targets, c=cash, cost=k, lag=1, px="close", cl=close, op=opn, start=T0, names=("EW", "IV", "TEW", "TIV", "EMEW", "RMEW", "RT")):
+    def sens(kind, value, targets, c=cash, cost=k, lag=1, px="close", cl=close, op=opn, start=T0, names=("EW", "IV", "TEW", "TIV", "EMEW", "RMEW", "RT"), rf=None):
         nv = {s: en.run(targets[s], cl, op, c, cost, lag, px, start=start) for s in names}
         for p in ("전체", "2008-2018", "2019-2026"):
             a, b = max(PER[p][0], start), PER[p][1]
             for s, r_ in nv.items():
-                x = me.summary(r_.nav.loc[a:b], cn.loc[a:b])
+                x = me.summary(r_.nav.loc[a:b], (cn if rf is None else rf).loc[a:b])
                 rows.append({"test": kind, "value": value, "period": p, "strategy": s, **{i: x[i] for i in ["cagr", "vol_m", "sharpe", "sharpe_rf0", "mdd_d"]}})
 
     S = cfg["sensitivity"]
@@ -213,6 +213,21 @@ def main(root, raw_zip):
         sens("체결 시점", f"{lag}일 후 " + ("시가" if px == "open" else "종가"), tg, lag=lag, px=px)
     sens("현금 수익률", "0%", tg, c=zero)
     sens("현금 수익률", "3개월 국채", tg)
+    info["rate_lag"] = {}
+    for q in (1, 2):  # H.15 공개 시차를 감안해 현금 보유수익과 무위험수익률을 함께 늦춤
+        cq = da.bill_returns(rates["DTB3"], close.index, cfg["bill_days"], extra_lag=q)
+        lr = {s: en.run(tg[s], close, opn, cq, k) for s in ("TEW", "EMEW", "RMEW", "CASH")}
+        sens("금리 적용 시점", f"{q}거래일 추가 지연", tg, c=cq, rf=lr["CASH"].nav)
+        lm = pd.DataFrame({s: v.monthly_returns() for s, v in lr.items()})
+        bt = {p: st.paired_difference(*(lm.loc[(lm.index > PER[p][0]) & (lm.index <= PER[p][1]), s] for s in ("TEW", "EMEW", "CASH")), B["block_months"], B["draws"], B["seed"]).loc["sharpe", ["diff", "lo", "hi"]].to_dict() for p in ("전체", "2008-2018", "2019-2026")}
+        dd = {w: 1 - me.drawdown_episode(lr["TEW"].nav.loc[:BE], *cfg["stress_windows"][w])["mdd"] / me.drawdown_episode(lr["RMEW"].nav.loc[:BE], *cfg["stress_windows"][w])["mdd"] for w in ("금융위기", "코로나19", "금리 급등")}
+        info["rate_lag"][str(q)] = {"bootstrap": bt, "mdd_reduction": dd, "cash_cagr": (lr["CASH"].nav.loc[BE]) ** (12 / 221) - 1,
+                                    "max_abs_cagr_change": max(abs(me.summary(lr[s].nav.loc[a:b], lr["CASH"].nav.loc[a:b])["cagr"] - P.loc[(p, s), "cagr"]) for s in ("TEW", "EMEW", "RMEW") for p, (a, b) in PER.items())}
+    info["matching"] = {  # 비중 일치는 리밸런싱 시점에만 성립, 위험 일치에는 100% 상한
+        "max_daily_exposure_gap_EMEW": float((R["TEW"].weights.sum(axis=1) - R["EMEW"].weights.sum(axis=1)).loc[:BE].abs().max()),
+        "mean_daily_exposure_gap_EMEW": float((R["TEW"].weights.sum(axis=1) - R["EMEW"].weights.sum(axis=1)).loc[:BE].abs().mean()),
+        "decisions": len(base_dec),
+        "RMEW_capped": int(sum(sg.ex_ante_vol(tg["TEW"].loc[t, uni].values, cov[t]) > sg.ex_ante_vol(tg["EW"].loc[t, uni].values, cov[t]) + 1e-12 for t in base_dec))}
     for x in uni:  # 자산 하나씩 제외
         sub = dict(cfg, universe=[u for u in uni if u != x])
         sens("자산 제외", x, sg.build_targets(close, sub, dec)[0], names=("TEW", "EMEW", "RMEW"))
@@ -301,7 +316,7 @@ def main(root, raw_zip):
                        "max_contribution_error": max(abs(x["difference"]) for x in rec),
                        "min_cash": min(float(x.cash.min()) for x in R.values())},
         "manifest": {i: manifest[i] for i in ("downloaded_at_utc", "versions", "failed")},
-        "rate_sha256": {n: hashlib.sha256((root / f"data/rates/{n}.csv").read_bytes()).hexdigest() for n in ("DTB3", "TB3MS")},
+        "rate_used": manifest["rate_used"],
         "raw_zip_sha256": hashlib.sha256(Path(raw_zip).read_bytes()).hexdigest()})
     (out / "summary.json").write_text(json.dumps(info, ensure_ascii=False, indent=2, default=float), encoding="utf-8")
     return info, R, close, opn, cash, tg, cov
