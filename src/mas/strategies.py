@@ -5,8 +5,11 @@ import pandas as pd
 ANN = 252
 
 
-def trend_signal(month_close, months):
+def trend_signal(month_close, months, hurdle=None):
+    """과거 총수익률이 0(또는 같은 기간 현금수익률 hurdle)보다 크면 1."""
     r = month_close / month_close.shift(months) - 1.0
+    if hurdle is not None:
+        r = r.sub(hurdle.reindex(r.index), axis=0)
     return (r > 0).astype(float).where(r.notna())
 
 
@@ -48,13 +51,16 @@ def equal_risk_contribution(cov, tol=1e-12, max_iter=5000):
 
 NAMES = {
     "EW": "동일가중", "IV": "역변동성", "TEW": "추세+동일가중", "TIV": "추세+역변동성",
-    "EMEW": "투자비중 일치 동일가중", "RMEW": "위험 일치 동일가중", "RT": "목표 변동성 동일가중",
+    "STEW": "고정비중 동일가중", "EMEW": "투자비중 일치 동일가중", "RMEW": "위험 일치 동일가중", "RT": "목표 변동성 동일가중",
     "ERC": "위험 균등배분", "6040": "60/40", "SPY": "SPY 단순 보유", "CASH": "현금(3개월 국채)",
 }
 
 
-def build_targets(close, cfg, decisions, trend_months=None, cov_days=None, target_vol=None):
-    """전략별 목표비중 dict. 열은 위험자산이며 나머지는 현금이다."""
+def build_targets(close, cfg, decisions, trend_months=None, cov_days=None, target_vol=None, cash=None):
+    """전략별 목표비중 dict. 열은 위험자산이며 나머지는 현금이다.
+
+    cash(일별 현금수익률)를 주면 추세 기준을 0% 대신 같은 기간 현금수익률로 바꾼다.
+    """
     uni = cfg["universe"]
     n = len(uni)
     trend_months = trend_months or cfg["trend_months"]
@@ -62,7 +68,11 @@ def build_targets(close, cfg, decisions, trend_months=None, cov_days=None, targe
     target_vol = target_vol or cfg["target_vol"]
     cap = cfg["max_exposure"]
     me = close.loc[close.groupby([close.index.year, close.index.month]).tail(1).index, uni]
-    sig = trend_signal(me, trend_months).reindex(decisions)
+    hurdle = None
+    if cash is not None:
+        cn = (1 + cash).cumprod().reindex(me.index)
+        hurdle = cn / cn.shift(trend_months) - 1.0
+    sig = trend_signal(me, trend_months, hurdle).reindex(decisions)
     if sig.isna().any().any():
         raise ValueError("추세 신호에 필요한 과거 자료 부족")
     cov_vol = covariances(close[uni], decisions, cfg["vol_days"])

@@ -1,298 +1,87 @@
-# Multi-Asset Systematic Allocation
-
-> **Latest report (Dec 2026):** [PDF, Korean](reports/Multi_Asset_Trend_Report_KR_202612.pdf)  
-> The code and results below are unchanged. The report adds further analysis of the same results.
-
-A cost-aware systematic research project testing whether a simple medium-term trend filter improves the risk profile of a diversified multi-asset ETF portfolio, and whether inverse-volatility sizing provides additional value.
-
-The project emphasizes research methodology rather than model complexity: real market data, pre-specified signals, portfolio construction, look-ahead control, drift-aware turnover, transaction costs, out-of-sample evaluation, and robustness testing.
-
----
-
-## Research Question
-
-**Does a simple trend signal improve a diversified multi-asset portfolio after transaction costs, and how much of the result is attributable to the trend signal versus volatility-based portfolio sizing?**
-
-### Primary Hypothesis
-
-Assets with positive medium-term trends may exhibit return persistence.
-
-A simple trend filter combined with volatility-based position sizing may improve the risk-adjusted performance of a diversified multi-asset portfolio relative to static allocation.
-
-### Null Hypothesis
-
-Any apparent improvement may disappear out of sample or after transaction costs.
-
----
-
-## Asset Universe
-
-The Phase 0 universe consists of eight liquid ETFs representing multiple asset classes.
-
-| Ticker | Asset Class |
-|---|---|
-| SPY | US Equity |
-| EFA | Developed Markets ex-US Equity |
-| EEM | Emerging Markets Equity |
-| IEF | US Treasury Bonds |
-| LQD | Investment Grade Corporate Bonds |
-| GLD | Gold |
-| VNQ | US Real Estate |
-| DBC | Broad Commodities |
-
-Daily adjusted market data are downloaded through `yfinance`.
-
-The primary analysis period ends on **2026-06-30**, the final complete month before isolated missing observations identified in July 2026.
-
----
-
-## Pre-Specified Research Design
-
-The primary specification was fixed before examining strategy performance.
-
-- Trend signal: trailing 12-month return > 0
-- Volatility estimate: 63-trading-day realized volatility
-- Rebalancing: monthly
-- Portfolio: long-only
-- Cash return: 0%
-- Leverage: none
-- Transaction cost: 10 bps per unit of risky-asset notional traded
-- In-sample period: through 2018-12-31
-- Out-of-sample period: 2019-01-01 through 2026-06-30
-- Primary benchmark: monthly rebalanced Equal Weight
-- Secondary benchmark: SPY Buy & Hold
-- No machine learning in Phase 0
-- No ex-post parameter optimization
-
----
-
-## Portfolio Ablation
-
-Four systematic portfolios are compared.
-
-### 1. Equal Weight
-
-Each ETF receives a 12.5% target weight.
-
-### 2. Inverse Volatility
-
-Weights are proportional to the inverse of each asset's 63-trading-day realized volatility and normalized to 100%.
-
-### 3. Trend + Equal Weight
-
-Each ETF retains its original 12.5% allocation only when its trailing 12-month return is positive.
-
-Inactive allocations are held in cash rather than redistributed.
-
-### 4. Trend + Inverse Volatility
-
-The standard inverse-volatility portfolio is constructed first.
-
-The trend filter then removes assets with non-positive 12-month trends, with removed allocations held in cash.
-
-This ablation design separates the contribution of the **trend filter** from the contribution of **volatility-based sizing**.
-
----
-
-## Backtest Methodology
-
-### Signal Timing
-
-All signals and volatility estimates use information available at the portfolio formation date.
-
-Weights formed at month-end \(t\) are applied only to returns earned during month \(t+1\).
-
-This prevents the strategy from using future information in portfolio formation.
-
-### Drift-Aware Turnover
-
-Turnover is not calculated by simply differencing consecutive target weights.
-
-Existing holdings are first allowed to drift according to realized asset returns. Rebalancing turnover is then measured from these pre-rebalance weights to the new target portfolio.
-
-### Transaction Costs
-
-The primary model assumes:
-
-**10 bps × risky-asset notional traded**
-
-Sensitivity tests are also performed at 5 bps and 25 bps.
-
----
-
-## Out-of-Sample Results
-
-**OOS period: January 2019 – June 2026**
-
-| Strategy | CAGR | Ann. Volatility | Sharpe | Max Drawdown | Calmar | Ann. Turnover |
-|---|---:|---:|---:|---:|---:|---:|
-| Equal Weight | 10.17% | 11.02% | 0.937 | -18.01% | 0.564 | 31.33% |
-| Inverse Volatility | 7.28% | 9.19% | 0.812 | -18.71% | 0.389 | 92.90% |
-| **Trend + Equal Weight** | **6.96%** | **6.88%** | **1.014** | **-9.52%** | **0.731** | **135.86%** |
-| **Trend + Inverse Volatility** | **5.62%** | **5.71%** | **0.987** | **-8.22%** | **0.683** | **173.97%** |
-| SPY Buy & Hold | 17.45% | 16.62% | 1.056 | -23.93% | 0.729 | — |
-
----
-
-## Main Finding
-
-The Phase 0 evidence provides **partial support** for the primary hypothesis.
-
-The trend filter materially improves downside-risk characteristics relative to static Equal Weight allocation.
-
-- Equal Weight OOS Sharpe: **0.937**
-- Trend + Equal Weight OOS Sharpe: **1.014**
-- Equal Weight OOS MDD: **-18.01%**
-- Trend + Equal Weight OOS MDD: **-9.52%**
-
-Inverse-volatility sizing alone does not improve OOS Sharpe:
-
-- Equal Weight: **0.937**
-- Inverse Volatility: **0.812**
-
-Adding inverse-volatility sizing to the trend strategy further reduces realized volatility and maximum drawdown, but also reduces CAGR and Sharpe relative to Trend + Equal Weight.
-
-The ablation therefore suggests that the **trend filter is the main contributor to the observed OOS improvement in downside-risk control**, while inverse-volatility sizing primarily provides additional risk reduction.
-
-SPY Buy & Hold generates substantially higher absolute returns and a slightly higher OOS Sharpe ratio, but also materially larger volatility and drawdown.
-
-The project therefore does **not** claim that the systematic portfolios outperform US equities on an absolute-return basis.
-
----
-
-## Cumulative Wealth
-
-The dashed vertical line marks the start of the pre-specified OOS period.
-
-![Cumulative Wealth](figures/01_cumulative_wealth.png)
-
-SPY dominates in absolute wealth creation, while the multi-asset strategies trade absolute return for lower portfolio risk.
-
----
-
-## Drawdowns
-
-![Portfolio Drawdowns](figures/02_drawdowns.png)
-
-The largest distinction between the trend-filtered portfolios and the static portfolios is visible during stressed market periods.
-
-Trend strategies materially reduce the depth of several historical drawdowns.
-
----
-
-## Dynamic Risk Exposure
-
-![Risky Asset Exposure](figures/03_risky_asset_exposure.png)
-
-The trend filter dynamically moves part of the portfolio into cash when fewer assets maintain positive 12-month trends.
-
-This provides a mechanical explanation for much of the observed drawdown reduction.
-
----
-
-## Active Trend Signals
-
-![Active Assets](figures/04_active_assets.png)
-
-Across the portfolio-formation sample, the average number of assets with positive 12-month trends is approximately **5.37 out of 8**, with a minimum of **1**.
-
-The strategy therefore generally remains partially invested rather than switching completely between risk-on and cash.
-
----
-
-## Robustness Checks
-
-### Trend Lookback Sensitivity
-
-OOS Sharpe remains broadly similar across nearby trend parameters.
-
-| Trend Lookback | Trend + Equal Weight | Trend + Inverse Volatility |
-|---:|---:|---:|
-| 9 months | 1.049 | 1.020 |
-| **12 months** | **1.014** | **0.987** |
-| 15 months | 0.933 | 0.908 |
-
-The pre-specified 12-month parameter is **not** the ex-post best-performing parameter.
-
-The slightly stronger 9-month result reduces concern that the primary 12-month specification was selected because it happened to maximize historical performance.
-
-### Transaction-Cost Sensitivity
-
-| Cost | Equal Weight | Inverse Volatility | Trend + Equal Weight | Trend + Inverse Volatility |
-|---:|---:|---:|---:|---:|
-| 5 bps | 0.938 | 0.817 | 1.024 | 1.002 |
-| **10 bps** | **0.937** | **0.812** | **1.014** | **0.987** |
-| 25 bps | 0.933 | 0.797 | 0.985 | 0.940 |
-
-The qualitative result survives substantially higher assumed trading costs.
-
----
-
-## Bias Controls
-
-### Look-Ahead Bias
-
-Portfolio weights are lagged so that month-end information is used only for the following holding period.
-
-### Data Snooping
-
-The primary universe, 12-month trend signal, 63-day volatility estimate, monthly rebalance frequency, 10 bps cost assumption, and OOS split were fixed before performance evaluation.
-
-Nearby parameter tests are used only for robustness analysis and do not replace the primary specification.
-
-### IS / OOS Separation
-
-Performance before and after 2019-01-01 is evaluated separately.
-
-### Missing Data
-
-Six isolated missing price observations were identified in July 2026.
-
-Rather than imputing unobserved prices, the primary analysis ends on 2026-06-30.
-
-### Survivorship and Universe Selection
-
-The eight ETFs were selected retrospectively and are known to exist today.
-
-The project therefore does not claim to fully eliminate survivorship or universe-selection bias.
-
----
-
-## Limitations
-
-- ETFs are used as accessible proxies rather than institutional futures, swaps, or total-return indices.
-- The ETF universe is selected retrospectively.
-- Transaction costs use a simplified constant-bps model.
-- Cash earns 0% in Phase 0.
-- The trend signal is inherently lagging and may respond slowly to abrupt market shocks.
-- No leverage or explicit portfolio-volatility target is applied.
-- Statistical significance and confidence intervals are not evaluated in Phase 0.
-- Historical OOS performance is not equivalent to a live trading record.
-
-The results should therefore be interpreted as a **systematic research exercise**, not as evidence of persistent alpha or guaranteed future profitability.
-
----
-
-## Repository Structure
-
-```text
-multi-asset-systematic-allocation/
-│
-├── README.md
-├── requirements.txt
-│
-├── notebooks/
-│   └── 01_multi_asset_systematic_phase0.ipynb
-│
-├── figures/
-│   ├── 01_cumulative_wealth.png
-│   ├── 02_drawdowns.png
-│   ├── 03_risky_asset_exposure.png
-│   └── 04_active_assets.png
-│
-└── results/
-    ├── phase0_ablation_summary.csv
-    ├── phase0_oos_summary.csv
-    ├── phase0_transaction_cost_sensitivity.csv
-    ├── phase0_trend_lookback_sensitivity.csv
-    └── phase0_turnover_summary.csv
+# 멀티에셋 추세 전략 검증
+
+미국 상장 ETF 8종에 12개월 추세 신호를 적용한 자산배분 전략이 단순한 위험 축소를 넘는 효과를 내는지 검증한 개인 연구다. 실제 운용 실적이나 투자 권유가 아니다.
+
+**판단: 미채택.** 매월 위험자산 비중을 똑같이 맞춘 동일가중과 비교하면 Sharpe 차이는 +0.05(95% 구간 -0.11 ~ +0.22)다. 낙폭 축소는 대부분 투자비중에서 나왔다.
+
+[Research Note](reports/Multi_Asset_Research_Note.pdf) | [Factsheet](reports/Multi_Asset_Factsheet.pdf) | [Performance Workbook](reports/Multi_Asset_Performance_Workbook.xlsx) | [계산 방법](docs/METHODOLOGY.md) | [검증 기록](docs/TEST_RECORD.md) | [변경 이력](CHANGELOG.md)
+
+## 결과
+
+2008.02~2026.06, 비용 차감 후. 오른쪽 세 열은 2019.01~2026.06.
+
+| 포트폴리오 | 연 수익률 | 변동성 | Sharpe | 최대낙폭 | 위험자산 | 연 수익률 | Sharpe | 최대낙폭 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **추세+동일가중** | 4.9% | 6.8% | 0.53 | -16.9% | 67% | 7.5% | 0.70 | -16.9% |
+| 투자비중 일치 동일가중 | 4.6% | 7.0% | 0.48 | -17.8% | 67% | 7.8% | 0.73 | -17.8% |
+| 위험 일치 동일가중 | 3.9% | 6.9% | 0.39 | -16.3% | 68% | 7.2% | 0.64 | -16.3% |
+| 고정비중 동일가중 | 4.8% | 7.8% | 0.46 | -28.2% | 67% | 7.9% | 0.69 | -15.5% |
+| 동일가중 | 6.2% | 11.6% | 0.46 | -39.8% | 100% | 10.3% | 0.69 | -22.8% |
+| 역변동성 | 5.2% | 8.6% | 0.47 | -26.4% | 100% | 7.3% | 0.52 | -19.7% |
+| 추세+역변동성 | 4.6% | 5.5% | 0.59 | -15.1% | 71% | 6.3% | 0.62 | -15.1% |
+| 목표 변동성 동일가중 | 4.2% | 7.7% | 0.39 | -22.8% | 80% | 7.5% | 0.56 | -22.8% |
+| 위험 균등배분 | 4.7% | 7.4% | 0.46 | -18.9% | 100% | 5.7% | 0.38 | -18.9% |
+| 60/40 | 8.3% | 10.1% | 0.71 | -33.8% | 100% | 11.3% | 0.77 | -21.5% |
+| SPY 단순 보유 | 11.6% | 15.7% | 0.69 | -51.5% | 100% | 17.4% | 0.89 | -33.7% |
+
+Sharpe는 3개월 국채를 뺀 월 초과수익률, 최대낙폭은 일별 NAV 기준이다. 고정비중 동일가중은 사후 평균 비중을 쓴 진단용이다.
+
+| 동일가중에서 추세 전략까지 | Sharpe | 최대낙폭 | Sharpe, 2019~ | 최대낙폭, 2019~ |
+|---|---:|---:|---:|---:|
+| 평균 투자비중 축소 | +0.00 | +11.7%p | +0.00 | +7.3%p |
+| 투자비중 시점 조절 | +0.02 | +10.3%p | +0.04 | -2.4%p |
+| 추세 기반 자산 선택 | +0.05 | +0.9%p | -0.03 | +0.9%p |
+| 합계 | +0.07 | +22.9%p | +0.01 | +5.9%p |
+
+- 비중 조절은 2008년과 2022년처럼 긴 하락장에서 도움이 됐고 2009년과 2020년의 빠른 반등에서는 손해였다.
+- 신호를 12개월 현금 초과수익으로 바꾸면 자산 선택 효과가 +0.09로 커지지만 95% 구간은 -0.09 ~ +0.28로 0을 포함한다. 사전 설정에 없던 추가 확인이다.
+- 2019년 이후 결과는 Phase 0에서 이미 본 자료다. 독립된 표본 외 검증이 아니다.
+
+## 구조
+
+```
+config/phase1.json        기간, 비용, 목표 변동성, 민감도, 위기 구간
+src/mas/data.py           원자료 읽기, 결측 점검, 국채 할인율 환산
+src/mas/strategies.py     신호, 공분산, 포트폴리오별 목표비중
+src/mas/engine.py         체결, 비용, 일별 NAV
+src/mas/metrics.py        성과지표, 낙폭, 상승과 하락 참여율
+src/mas/attribution.py    성과 기여도, 위험 기여도
+src/mas/stats.py          짝지은 블록 부트스트랩, HAC 표준오차
+src/mas/phase0.py         Phase 0 엔진 재현
+src/mas/pipeline.py       results/phase1의 모든 표 생성
+scripts/                  다운로드, 백테스트, 검증, 보고서, 엑셀
+tests/                    가상 자료 단위 테스트
+archive/phase0/           2026년 8월 연구와 12월 20일 보고서 원본
+```
+
+## 실행
+
+Python 3.13, 라이브러리 버전은 `requirements.txt`에 고정했다.
+
+```bash
+pip install -r requirements.txt
+python -m pytest -q                       # 가격 자료 없이 실행 가능
+python scripts/download_data.py           # multi_asset_raw_data.zip 생성
+mkdir -p data_private && mv multi_asset_raw_data.zip data_private/
+python scripts/run_backtest.py            # results/phase1 생성
+python scripts/verify_real_data.py        # 실제 자료 검증
+python scripts/build_reports.py           # PDF, Chrome과 Noto Sans CJK KR 필요
+python scripts/build_workbook.py          # 엑셀. 수식 값은 엑셀에서 열면 계산됨
+```
+
+PDF와 엑셀은 `results/phase1`의 표만 읽는다. 가격 원자료 없이도 저장된 결과에서 보고서를 다시 만들 수 있다.
+
+## 자료와 라이브러리
+
+- 가격: Yahoo Finance, 2026-12-23 수집. 이용약관에 따라 원자료는 올리지 않고 다운로드 코드와 SHA-256을 제공한다. [자료 설명](data/README.md)
+- 금리: FRED [DTB3](https://fred.stlouisfed.org/series/DTB3), [TB3MS](https://fred.stlouisfed.org/series/TB3MS)
+- 엔진, 성과 분해, 부트스트랩은 직접 구현했다. [QuantStats](https://github.com/ranaroussi/quantstats)(Apache-2.0)는 성과지표, [Riskfolio-Lib](https://github.com/dcajasn/Riskfolio-Lib)(BSD-3-Clause)은 위험 균등배분 비중을 대조하는 데만 썼다.
+- 코드 작성과 문장 초안에 AI 도구를 사용했다.
+
+## 참고 연구
+
+- Moskowitz, Ooi, Pedersen (2012), [Time Series Momentum](https://www.aqr.com/insights/research/journal-article/time-series-momentum)
+- Hurst, Ooi, Pedersen (2017), [A Century of Evidence on Trend-Following Investing](https://www.aqr.com/insights/research/journal-article/a-century-of-evidence-on-trend-following-investing)
+- Babu 외 (2020), [You Can't Always Trend When You Want](https://www.aqr.com/Insights/Research/Journal-Article/You-Cant-Always-Trend-When-You-Want)
+
+위 연구는 여러 시장의 선물을 매수하고 매도한다. 이 프로젝트는 ETF 매수와 현금만 쓰므로 결과를 직접 비교할 수 없다.

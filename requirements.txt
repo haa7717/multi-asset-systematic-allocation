@@ -1,4 +1,14 @@
-pandas==2.2.2
-numpy==2.0.2
-matplotlib==3.10.0
-yfinance==0.2.66
+# 결과 재현
+pandas==3.0.5
+numpy==2.5.3
+# 보고서와 엑셀
+matplotlib==3.11.2
+openpyxl==3.1.5
+playwright==1.63.0
+# 테스트와 외부 대조
+pytest==9.1.1
+quantstats==0.0.86
+riskfolio-lib==8.0.0
+# 원자료 다운로드(실행 당시 1.9.0)
+yfinance==1.9.0
+requests

@@ -107,6 +107,16 @@ def test_erc_equalizes_risk_but_inverse_vol_does_not():
     np.testing.assert_allclose(sg.equal_risk_contribution(eq), iv, atol=1e-8)
 
 
+def test_excess_return_signal_uses_cash_over_same_window(cfg, setup):
+    close, _, cash, dec, tg, _ = setup
+    x, _ = sg.build_targets(close, cfg, dec, cash=cash)
+    t = dec[10]
+    s = close.index[(close.index.year == t.year - 1) & (close.index.month == t.month)][-1]
+    held = close.loc[t] / close.loc[s] - 1 > (1 + cash[(cash.index > s) & (cash.index <= t)]).prod() - 1
+    assert ((x["TEW"].loc[t] > 0)[cfg["universe"]] == held[cfg["universe"]]).all()
+    assert x["TEW"].sum().sum() <= tg["TEW"].sum().sum()
+
+
 # 현금
 def test_bill_return_units_and_calendar_days():
     d = pd.DatetimeIndex(["2024-01-04", "2024-01-05", "2024-01-08"])

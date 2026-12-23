@@ -8,8 +8,16 @@ import numpy as np
 import pandas as pd
 
 
-def load_raw(path):
-    """download_data.py가 만든 zip을 읽는다. 반환: (종목별 OHLC dict, 금리 dict, manifest)."""
+def read_fred(path_or_buffer, name):
+    s = pd.read_csv(path_or_buffer, na_values=".")
+    return pd.Series(s.iloc[:, 1].astype(float).values, index=pd.to_datetime(s.iloc[:, 0]), name=name)
+
+
+def load_raw(path, rate_dir=None):
+    """download_data.py가 만든 zip을 읽는다. 반환: (종목별 OHLC dict, 금리 dict, manifest).
+
+    zip 안에 금리가 없으면 rate_dir(기본값: 저장소의 data/rates)의 FRED CSV를 읽는다.
+    """
     prices, rates, manifest = {}, {}, {}
     with zipfile.ZipFile(Path(path)) as z:
         for n in z.namelist():
@@ -17,11 +25,13 @@ def load_raw(path):
             if n.startswith("prices/"):
                 prices[Path(n).stem] = pd.read_csv(io.StringIO(text), index_col=0, parse_dates=True)
             elif n.startswith("rates/"):
-                s = pd.read_csv(io.StringIO(text), na_values=".")
-                rates[Path(n).stem] = pd.Series(s.iloc[:, 1].astype(float).values,
-                                                index=pd.to_datetime(s.iloc[:, 0]), name=Path(n).stem)
+                rates[Path(n).stem] = read_fred(io.StringIO(text), Path(n).stem)
             elif n == "manifest.json":
                 manifest = json.loads(text)
+    for k in ("DTB3", "TB3MS"):
+        f = Path(rate_dir or Path(__file__).resolve().parents[2] / "data/rates") / f"{k}.csv"
+        if k not in rates and f.exists():
+            rates[k] = read_fred(f, k)
     return prices, rates, manifest
 
 
@@ -36,6 +46,7 @@ def build_panel(prices, tickers, max_gap=2):
     if close.index.has_duplicates:
         raise ValueError("중복된 날짜가 있음")
     close = close.loc[close.dropna(how="any").index[0]:]
+    close = close.loc[:close.dropna(how="all").index[-1]]  # 모든 종목이 빈 마지막 행은 제외
     opn = opn.loc[close.index]
     if (close <= 0).any().any():
         raise ValueError("0 이하의 가격이 있음")
