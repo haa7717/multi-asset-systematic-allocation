@@ -43,7 +43,10 @@ s2 = lambda x: "0.00" if abs(x) < .005 else f"{x:+.2f}"
 ci = lambda r: f"{r.lo:+.2f} ~ {r.hi:+.2f}"
 
 
-def svg(fig):
+def svg(fig, name=None):
+    if name:  # 웹 페이지용 PNG
+        (OUT / "figures").mkdir(exist_ok=True)
+        fig.savefig(OUT / "figures" / f"{name}.png", dpi=220, facecolor="white")
     b = io.StringIO()
     fig.savefig(b, format="svg", transparent=True)
     plt.close(fig)
@@ -83,7 +86,7 @@ def waterfall():
         x.set_yticks([]); x.set_ylim(-.46, 0)
         x.set_title(t, fontsize=7.8, loc="left", fontweight="bold", pad=5)
     fig.subplots_adjust(left=.01, right=.99, top=.72, bottom=.01, wspace=.06)
-    return svg(fig)
+    return svg(fig, "drawdown_decomposition")
 
 
 LS = {"TEW": (GREEN, 1.5, "-"), "EMEW": (SAGE, 1.3, "-"), "EW": (INK, 1.0, "-"), "6040": (INK, .9, (0, (4, 2)))}
@@ -116,7 +119,7 @@ def paths(w=7.05, h=2.85, keys=("TEW", "EMEW", "EW", "6040")):
     a.set_title("누적성과, 2008.01.31 = 1, 로그 눈금", loc="left", fontsize=7.6, pad=3)
     b.set_title("낙폭, 일별, %", loc="left", fontsize=7.6, pad=2)
     fig.subplots_adjust(left=.035, right=.80 if w > 5 else .74, top=.93, bottom=.1)
-    return svg(fig)
+    return svg(fig, "performance_and_drawdown")
 
 
 def years():

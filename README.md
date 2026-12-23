@@ -8,6 +8,10 @@
 
 ## 결과
 
+![최대낙폭 분해](reports/figures/drawdown_decomposition.png)
+
+![누적성과와 낙폭](reports/figures/performance_and_drawdown.png)
+
 2008.02~2026.06, 비용 차감 후. 오른쪽 세 열은 2019.01~2026.06.
 
 | 포트폴리오 | 연 수익률 | 변동성 | Sharpe | 최대낙폭 | 위험자산 | 연 수익률 | Sharpe | 최대낙폭 |
