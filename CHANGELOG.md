@@ -13,6 +13,10 @@
 
 설정과 채택 기준(`docs/PRE_SPECIFICATION.md`)은 시장 자료로 결과를 계산하기 전에 커밋했다. 이후 추가한 항목은 고정비중 동일가중과 현금 초과수익 신호 두 가지이며 채택 기준에는 쓰지 않았다.
 
+## 실행 시점 비교 (2026-09)
+
+`phase1-research-to-execution` 브랜치에서 월말 종가 체결과 다음 거래일 시가 체결을 비교했다. 결과표와 설명을 `archive/execution_timing_2026-09`에 옮겨 두었다. Phase 1 엔진은 이 코드를 쓰지 않고 새로 작성했으며, 결과는 서로 대조했다.
+
 ## Phase 0 (2026-08, 보고서 개정 2026-12-20)
 
-`archive/phase0`에 Notebook, 결과, 그림, 보고서, README를 그대로 보존했다. 태그 `phase-0`은 개편 전 상태다.
+`archive/phase0`에 Notebook, 결과, 그림, 보고서, README를 그대로 보존했다. 개편 직전 상태는 커밋 `4663b6b`다.

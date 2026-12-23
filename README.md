@@ -52,6 +52,7 @@ src/mas/pipeline.py       results/phase1의 모든 표 생성
 scripts/                  다운로드, 백테스트, 검증, 보고서, 엑셀
 tests/                    가상 자료 단위 테스트
 archive/phase0/           2026년 8월 연구와 12월 20일 보고서 원본
+archive/execution_timing_2026-09/  9월 실행 시점 비교 결과
 ```
 
 ## 실행
