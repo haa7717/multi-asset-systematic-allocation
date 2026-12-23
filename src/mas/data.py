@@ -1,0 +1,72 @@
+"""원자료 읽기, 품질 점검, 현금 수익률 환산."""
+import io
+import json
+import zipfile
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+
+def load_raw(path):
+    """download_data.py가 만든 zip을 읽는다. 반환: (종목별 OHLC dict, 금리 dict, manifest)."""
+    prices, rates, manifest = {}, {}, {}
+    with zipfile.ZipFile(Path(path)) as z:
+        for n in z.namelist():
+            text = z.read(n).decode()
+            if n.startswith("prices/"):
+                prices[Path(n).stem] = pd.read_csv(io.StringIO(text), index_col=0, parse_dates=True)
+            elif n.startswith("rates/"):
+                s = pd.read_csv(io.StringIO(text), na_values=".")
+                rates[Path(n).stem] = pd.Series(s.iloc[:, 1].astype(float).values,
+                                                index=pd.to_datetime(s.iloc[:, 0]), name=Path(n).stem)
+            elif n == "manifest.json":
+                manifest = json.loads(text)
+    return prices, rates, manifest
+
+
+def build_panel(prices, tickers, max_gap=2):
+    """조정 종가와 조정 시가 패널. 짧은 결측은 직전 가격으로 평가하고 목록을 남긴다.
+
+    보간하지 않으므로 미래 가격을 쓰지 않는다. max_gap을 넘는 결측은 오류로 처리한다.
+    """
+    close = pd.DataFrame({t: prices[t]["Adj Close"] for t in tickers}).sort_index()
+    factor = pd.DataFrame({t: prices[t]["Adj Close"] / prices[t]["Close"] for t in tickers}).sort_index()
+    opn = pd.DataFrame({t: prices[t]["Open"] for t in tickers}).sort_index() * factor
+    if close.index.has_duplicates:
+        raise ValueError("중복된 날짜가 있음")
+    close = close.loc[close.dropna(how="any").index[0]:]
+    opn = opn.loc[close.index]
+    if (close <= 0).any().any():
+        raise ValueError("0 이하의 가격이 있음")
+    missing = [(t, d) for t in tickers for d in close.index[close[t].isna()]]
+    filled = close.ffill(limit=max_gap)
+    if filled.isna().any().any():
+        raise ValueError(f"{max_gap}일을 넘는 가격 결측이 있음")
+    opn = opn.where(opn > 0).where(close.notna())
+    opn = opn.fillna(filled.shift(1)).fillna(filled)
+    return filled, opn, pd.DataFrame(missing, columns=["ticker", "date"])
+
+
+def bill_returns(discount_pct, dates, bill_days=91, max_stale_days=7):
+    """3개월 국채 할인율(연 %, 360일)을 거래일별 보유수익률로 환산한다.
+
+    날짜 d의 수익률은 직전 거래일까지 고시된 금리와 두 거래일 사이의 달력일수로 계산한다.
+    """
+    q = discount_pct.dropna().sort_index()
+    out = np.zeros(len(dates))
+    pos = q.index.searchsorted(dates, side="right") - 1
+    for i in range(1, len(dates)):
+        k = pos[i - 1]
+        if k < 0 or (dates[i - 1] - q.index[k]).days > max_stale_days:
+            raise ValueError(f"{dates[i - 1].date()} 기준 사용할 수 있는 금리가 없음")
+        price = 1.0 - q.iloc[k] / 100.0 * bill_days / 360.0
+        out[i] = (1.0 / price) ** ((dates[i] - dates[i - 1]).days / bill_days) - 1.0
+    return pd.Series(out, index=dates, name="cash")
+
+
+def month_end_dates(dates):
+    """완료된 달의 실제 마지막 거래일. 마지막 달은 다음 달 자료가 있어야 완료로 본다."""
+    d = pd.Series(dates, index=dates)
+    last = d.groupby([dates.year, dates.month]).last()
+    return pd.DatetimeIndex(last.values[:-1])
